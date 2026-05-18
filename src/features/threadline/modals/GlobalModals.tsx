@@ -7,6 +7,7 @@ import React, { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Toast } from "@ui/index";
 import { MOCK_EVIDENCE_ITEMS } from "../mockData";
+import { useAppStore, useClinicalStore } from "@/services/store";
 import { AddEvidenceTypeModal } from "./AddEvidenceTypeModal";
 import { ModifyModal } from "./ModifyModal";
 import { CreateSessionModal } from "./CreateSessionModal";
@@ -20,7 +21,10 @@ export function GlobalModals() {
   const modalType = searchParams.get("modal");
   const itemId = searchParams.get("itemId");
   const [showToast, setShowToast] = useState(false);
-  
+
+  const { activeClientId, activeAssessmentId } = useAppStore();
+  const clinicalStore = useClinicalStore();
+
   const closeModal = () => {
     const newParams = new URLSearchParams(searchParams);
     newParams.delete("modal");
@@ -28,14 +32,19 @@ export function GlobalModals() {
     setSearchParams(newParams);
   };
 
+  const showAndHideToast = () => {
+    setShowToast(true);
+    setTimeout(() => setShowToast(false), 2500);
+  };
+
   if (!modalType) return null;
 
   // Try to find the real item from mock data if itemId is present
   const realItem = itemId ? MOCK_EVIDENCE_ITEMS.find(i => i.label === itemId) : null;
 
-  const mockItem = realItem || { 
-    type: 'evidence', 
-    label: 'Behavioural pattern', 
+  const mockItem = realItem || {
+    type: 'evidence',
+    label: 'Behavioural pattern',
     impact: 'Moderate',
     findings: [
       { id: 'f1', text: 'Significant impairment in social communication', tags: ['Social'], included: true, framework: "Panic Disorder" },
@@ -45,14 +54,8 @@ export function GlobalModals() {
 
   const handleSave = (updatedData: any) => {
     console.log("Saving item changes:", updatedData);
-    // In a real app, we would call a service to update the item
-    setShowToast(true);
-    closeModal(); // Close the modal immediately
-    
-    // Auto-hide toast after delay
-    setTimeout(() => {
-      setShowToast(false);
-    }, 2500);
+    showAndHideToast();
+    closeModal();
   };
 
   const handleAddEvidenceSelect = (type: string) => {
@@ -93,8 +96,17 @@ export function GlobalModals() {
         isOpen={modalType === "create_session"}
         onClose={closeModal}
         onSessionCreate={(info) => {
-          console.log("Session created:", info);
-          handleSave({ type: 'session', ...info });
+          if (activeClientId) {
+            clinicalStore.addSession(activeClientId, {
+              id: `session-${Date.now()}`,
+              date: new Date().toISOString().split('T')[0],
+              focus: (info as any).focus || "New Session",
+              notes: (info as any).notes || "",
+              addedAt: new Date().toISOString(),
+            });
+          }
+          showAndHideToast();
+          closeModal();
         }}
       />
       <StartAssessmentModal
@@ -109,8 +121,20 @@ export function GlobalModals() {
         isOpen={modalType === "upload_document"}
         onClose={closeModal}
         onUpload={(doc) => {
-          console.log("Document uploaded:", doc);
-          handleSave({ type: 'document', ...doc });
+          if (activeClientId) {
+            clinicalStore.addDocument(activeClientId, {
+              id: `doc-${Date.now()}`,
+              name: (doc as any).name || "Uploaded Document",
+              type: (doc as any).type || "Other",
+              status: "Uploaded",
+              uploadDate: new Date().toISOString().split('T')[0],
+              creationDate: new Date().toISOString().split('T')[0],
+              version: "v1.0",
+              uploadedAtIso: new Date().toISOString(),
+            });
+          }
+          showAndHideToast();
+          closeModal();
         }}
       />
       <SkipNextStepModal 

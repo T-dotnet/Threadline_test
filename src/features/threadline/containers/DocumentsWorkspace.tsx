@@ -71,7 +71,7 @@ export function DocumentsWorkspace({
       }),
       creationDate: "-",
       version: "v1.0",
-      uploadedAt: new Date().toISOString(),
+      uploadedAtIso: new Date().toISOString(),
     };
     if (activeClientId) {
       clinicalStore.addDocument(activeClientId, newDoc);

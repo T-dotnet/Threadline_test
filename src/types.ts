@@ -90,7 +90,7 @@ export interface Document {
   version: string;
   creationDate: string;
   uploadDate: string;
-  uploadedAt: string | null;
+  uploadedAtIso: string | null;
   status: string;
   description?: string;
 }
