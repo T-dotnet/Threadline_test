@@ -367,7 +367,7 @@ export const MOCK_CLIENT_DATA: Record<string, {
   reports: { title: string, date: string }[],
   conflicts?: { id: string, description: string }[],
   missingDocuments?: { id: string, name: string }[],
-  documents?: { id: string, name: string, type: string, version: string, creationDate: string, uploadDate: string, uploadedAt: string | null, status: string }[]
+  documents?: { id: string, name: string, type: string, version: string, creationDate: string, uploadDate: string, uploadedAt?: string | null, status: string }[]
 }> = {
   "125566": {
     sessions: [

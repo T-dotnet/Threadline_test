@@ -135,7 +135,7 @@ export function EvidenceWorkspace({
   const { activeAssessmentId, activeClientId } = useAppStore();
   const effectiveClientId = clientId || activeClientId || "";
 
-  const { setAcceptedMappings, conflicts } = useWorkspaceAlerts();
+  const { setAcceptedMappings, conflicts, setHypothesisSubmitted } = useWorkspaceAlerts();
 
   const clinicalData = useClinicalStore();
   const clientData = (MOCK_CLIENT_DATA as any)[effectiveClientId];
@@ -161,6 +161,11 @@ export function EvidenceWorkspace({
   const [localEvidenceItems, setLocalEvidenceItems] =
     useState(MOCK_EVIDENCE_ITEMS);
   const [localSessions, setLocalSessions] = useState<any[]>(sessionsFromStore);
+
+  // Reset evidence items when switching client or assessment to avoid showing stale data
+  React.useEffect(() => {
+    setLocalEvidenceItems(MOCK_EVIDENCE_ITEMS);
+  }, [effectiveClientId, activeAssessmentId]);
 
   // Sync localSessions when clinicalData.sessions changes or clientId changes
   React.useEffect(() => {
@@ -1586,9 +1591,6 @@ export function EvidenceWorkspace({
             setActiveType(addEvidenceType as any);
             setActiveItemLabel(newId);
             setActiveSessionId(null);
-
-            // Sync to global mock data
-            MOCK_EVIDENCE_ITEMS.push(newItem as any);
           } else if (activeType === "session" && activeSessionId) {
             setLocalSessions((prev) =>
               prev.map((s) =>
@@ -1602,24 +1604,11 @@ export function EvidenceWorkspace({
                   : s,
               ),
             );
-
-            // Sync to global mock data
-            if (clientData && clientData.sessions) {
-              const globalSession = clientData.sessions.find(
-                (s: any) => s.id === activeSessionId,
-              );
-              if (globalSession) {
-                globalSession.focus = data.label;
-                globalSession.evidence = data.findings;
-                // Note: mapping might be needed if field names differ
-              }
-            }
           } else if (activeItemLabel) {
             setLocalEvidenceItems((prev) =>
               prev.map((i) => {
-                const matches = (i.id || i.label) === activeItemLabel;
-                if (matches) {
-                  const updated = {
+                if ((i.id || i.label) === activeItemLabel) {
+                  return {
                     ...i,
                     label: data.label,
                     score: data.score,
@@ -1631,16 +1620,6 @@ export function EvidenceWorkspace({
                     rationale: data.rationale,
                     reason: data.reason,
                   };
-
-                  // Sync to global mock data
-                  const globalIdx = (MOCK_EVIDENCE_ITEMS as any[]).findIndex(
-                    (item) => (item.id || item.label) === activeItemLabel,
-                  );
-                  if (globalIdx !== -1) {
-                    (MOCK_EVIDENCE_ITEMS as any[])[globalIdx] = updated as any;
-                  }
-
-                  return updated;
                 }
                 return i;
               }),
@@ -1692,26 +1671,11 @@ export function EvidenceWorkspace({
               prev.filter((s) => s.id !== activeSessionId),
             );
             setActiveSessionId(null);
-
-            // Sync to global mock data
-            if (clientData && clientData.sessions) {
-              clientData.sessions = clientData.sessions.filter(
-                (s: any) => s.id !== activeSessionId,
-              );
-            }
           } else if (activeItemLabel) {
             const idToRemove = activeItemLabel;
             setLocalEvidenceItems((prev) =>
               prev.filter((i) => (i.id || i.label) !== idToRemove),
             );
-
-            // Sync to global mock data
-            const globalIdx = (MOCK_EVIDENCE_ITEMS as any[]).findIndex(
-              (item) => (item.id || item.label) === idToRemove,
-            );
-            if (globalIdx !== -1) {
-              (MOCK_EVIDENCE_ITEMS as any[]).splice(globalIdx, 1);
-            }
 
             // Clean up other state collections
             updateDecisions({
@@ -3448,6 +3412,14 @@ export function EvidenceWorkspace({
         onRevealed={(hyp, skipped) => {
           setClinicianHypothesis(hyp);
           setHypothesisSkipped(skipped);
+          // Persist to cognitive loop store and mark submitted in context
+          if (effectiveClientId && activeAssessmentId) {
+            clinicalData.updateCognitiveLoop(effectiveClientId, activeAssessmentId, {
+              hypothesisText: hyp || null,
+              hypothesisSubmittedAt: new Date().toISOString(),
+            });
+          }
+          setHypothesisSubmitted(true);
         }}
       >
         <div className="max-h-[70vh] overflow-y-auto p-1 pr-3 space-y-6 -mr-3">

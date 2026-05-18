@@ -142,26 +142,9 @@ export function WorkspaceAlertsProvider({ children }: { children: ReactNode }) {
     flags.FEATURE_COGNITIVE_LOOP_TRACKER, currentStep, activeAssessmentId, activeClientId
   ]);
 
-  // PERSISTENCE: Load state from store on assessment/client change
-  useEffect(() => {
-    if (!activeClientId || !activeAssessmentId) return;
-    
-    const loop = clinicalStore.getCognitiveLoop(activeClientId, activeAssessmentId);
-    if (loop) {
-      setHypothesisSubmitted(!!loop.hypothesisText || !!loop.hypothesisSubmittedAt);
-      setIsDeferred(loop.isDeferred);
-      setImpressionFormulated(loop.impressionFormulated);
-      setReportApproved(loop.reportApproved);
-      setCurrentStep(loop.currentStep);
-      setAcceptedMappings(loop.acceptedMappings || []);
-      if (loop.conflicts && loop.conflicts.length > 0) {
-        setConflicts(loop.conflicts);
-      }
-      if (loop.missingDocuments && loop.missingDocuments.length > 0) {
-        setMissingDocuments(loop.missingDocuments);
-      }
-    }
-  }, [activeClientId, activeAssessmentId]);
+  // Restoration from store is handled in the reset Effect below,
+  // which runs on the same dependencies and properly guards against
+  // mock data overwriting persisted progress.
 
   // PERSISTENCE: Record transitions and status updates to store
   useEffect(() => {
@@ -178,40 +161,59 @@ export function WorkspaceAlertsProvider({ children }: { children: ReactNode }) {
     });
   }, [currentStep, hypothesisSubmitted, impressionFormulated, isDeferred, reportApproved, acceptedMappings, conflicts, missingDocuments]);
 
-  // Reset when assessment or client changes or flags change
+  // Reset when assessment or client changes or flags change.
+  // Seeding from mock only happens when there is no stored progress for this assessment;
+  // this prevents mock conflicts from overwriting resolutions the clinician already made.
   useEffect(() => {
     clearAlerts();
-    
+
     if (flags.FEATURE_WORKSPACE_ALERTS_CONTEXT) {
       const clientData = activeClientId ? (MOCK_CLIENT_DATA as any)[activeClientId] : null;
-      
-      if (clientData) {
+
+      const loop = (activeClientId && activeAssessmentId)
+        ? clinicalStore.getCognitiveLoop(activeClientId, activeAssessmentId)
+        : null;
+      const hasStoredProgress = !!(loop && (
+        loop.currentStep > 1 ||
+        loop.acceptedMappings.length > 0 ||
+        loop.conflicts.length > 0 ||
+        loop.missingDocuments.length > 0 ||
+        loop.hypothesisText ||
+        loop.reportApproved ||
+        loop.isDeferred
+      ));
+
+      if (hasStoredProgress && loop) {
+        // Restore from persisted store; do not overwrite with mock seed data
+        setConflicts(loop.conflicts);
+        setMissingDocuments(loop.missingDocuments);
+        setAcceptedMappings(loop.acceptedMappings || []);
+        setCurrentStep(loop.currentStep);
+        setHypothesisSubmitted(!!loop.hypothesisText || !!loop.hypothesisSubmittedAt);
+        setIsDeferred(loop.isDeferred);
+        setImpressionFormulated(loop.impressionFormulated);
+        setReportApproved(loop.reportApproved);
+      } else if (clientData) {
         setConflicts(clientData.conflicts || []);
         setMissingDocuments(clientData.missingDocuments || []);
-        
-        // Use evidence from client data for low confidence check if available, otherwise fallback
-        const evidenceToUse = (clientData.evidence && clientData.evidence.length > 0) 
-          ? clientData.evidence 
-          : MOCK_EVIDENCE_ITEMS;
-
-        setLowConfidenceMappings(
-          evidenceToUse
-            .filter((i: any) => {
-               const s = i.score || "0";
-               return !isNaN(parseFloat(s)) && parseFloat(s) < FEATURE_CONFIDENCE_THRESHOLD;
-            })
-            .map((i: any) => ({ id: i.label || i.type, label: i.label || i.type, confidence: parseFloat(i.score || "0") }))
-        );
       } else {
-        // Fallback for legacy behavior if no specific client data found
         setConflicts(MOCK_CONFLICTS);
         setMissingDocuments(MOCK_MISSING_DOCUMENTS);
-        setLowConfidenceMappings(
-          MOCK_EVIDENCE_ITEMS
-            .filter(i => !isNaN(parseFloat(i.score)) && parseFloat(i.score) < FEATURE_CONFIDENCE_THRESHOLD)
-            .map(i => ({ id: i.label, label: i.label, confidence: parseFloat(i.score) }))
-        );
       }
+
+      // Low-confidence mappings are always derived from evidence data
+      const evidenceToUse = (clientData?.evidence && clientData.evidence.length > 0)
+        ? clientData.evidence
+        : MOCK_EVIDENCE_ITEMS;
+
+      setLowConfidenceMappings(
+        evidenceToUse
+          .filter((i: any) => {
+            const s = i.score || "0";
+            return !isNaN(parseFloat(s)) && parseFloat(s) < FEATURE_CONFIDENCE_THRESHOLD;
+          })
+          .map((i: any) => ({ id: i.label || i.type, label: i.label || i.type, confidence: parseFloat(i.score || "0") }))
+      );
     }
   }, [activeAssessmentId, activeClientId, flags.FEATURE_WORKSPACE_ALERTS_CONTEXT]);
 

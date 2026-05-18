@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { SessionEvidence } from '@/types';
 
 // --- Types from original localStore.ts ---
 
@@ -45,11 +46,13 @@ export interface AssessmentRecord {
   completenessAcknowledged?: boolean;
 }
 
+type EvidenceFieldValue = string | number | boolean | string[] | null;
+
 export interface EvidenceDecisionStore {
   acceptedItems: { id: string, rationale: string, timestamp: string }[];
   rejectedItems: Record<string, { rationale: string, timestamp: string }>;
   deferredItems: { id: string, reason: 'conflict' | 'missing_document' | 'insufficient_data' | 'timing', timestamp: string }[];
-  modifiedItems: { id: string, originalValue: any, newValue: any, timestamp: string }[];
+  modifiedItems: { id: string, field: string, originalValue: EvidenceFieldValue, newValue: EvidenceFieldValue, timestamp: string }[];
   hasSkippedConflicts: boolean;
   conflictSkippedAt: string | null;
 }
@@ -64,7 +67,7 @@ export interface SessionRecord {
   addedAt?: string;
   addedBy?: string;
   evidenceLabels?: string[];
-  evidence?: any[];
+  evidence?: SessionEvidence[];
   hasConflict?: boolean;
   description?: string;
   timestamp?: string;
@@ -78,7 +81,7 @@ export interface DocumentRecord {
   uploadDate: string;
   creationDate: string;
   version: string;
-  uploadedAt: string;
+  uploadedAtIso: string;
 }
 
 export interface CognitiveLoopRecord {
@@ -399,30 +402,14 @@ export const useClinicalStore = create<ClinicalState>()(
 
       getClients: () => get().clients,
       getDocuments: (clientId) => get().documents[clientId] || [],
-      resetStore: () => set((state) => {
-        const preservedDecisions: Record<string, EvidenceDecisionStore> = {};
-        Object.entries(state.evidenceDecisions).forEach(([key, decisions]) => {
-          if (Object.keys(decisions.rejectedItems).length > 0) {
-            preservedDecisions[key] = {
-              acceptedItems: [],
-              rejectedItems: decisions.rejectedItems,
-              deferredItems: [],
-              modifiedItems: [],
-              hasSkippedConflicts: false,
-              conflictSkippedAt: null
-            };
-          }
-        });
-        
-        return {
-          clients: [],
-          assessments: {},
-          evidenceDecisions: preservedDecisions,
-          sessions: {},
-          documents: {},
-          cognitiveLoops: {},
-        };
-      }),
+      resetStore: () => set(() => ({
+        clients: [],
+        assessments: {},
+        evidenceDecisions: {},
+        sessions: {},
+        documents: {},
+        cognitiveLoops: {},
+      })),
     }),
     {
       name: 'clinical_data',

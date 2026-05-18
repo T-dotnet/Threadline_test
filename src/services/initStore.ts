@@ -72,15 +72,15 @@ export function initStoreFromMockData() {
     clinicalStore.setSessions(client.id, sessions);
 
     // Documents
-    const documents = (clientSpecificData?.documents || MOCK_DOCUMENTS).map((d: any) => ({
-      id: d.name || String(Math.random()),
+    const documents = (clientSpecificData?.documents || MOCK_DOCUMENTS).map((d: any, idx: number) => ({
+      id: d.id || d.name || `doc-${client.id}-${idx}`,
       name: d.name,
       type: d.type || "Other",
       status: d.status || "Uploaded",
       uploadDate: d.uploadDate || "15 Dec 2025",
       creationDate: d.creationDate || "15 Dec 2025",
       version: d.version || "v1.0",
-      uploadedAt: new Date().toISOString()
+      uploadedAtIso: new Date().toISOString()
     }));
     documents.forEach((d: any) => clinicalStore.addDocument(client.id, d));
   });
